@@ -1,0 +1,7 @@
+bin/
+obj/
+dist/
+*.exe
+# 本機的舊安裝腳本與麥克風原始設定備份
+/install.ps1
+/原始設定備份.txt

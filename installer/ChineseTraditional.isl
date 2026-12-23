@@ -1,0 +1,83 @@
+﻿; Traditional Chinese text for the RGB Hub installer.
+; Only the texts people normally see; anything else falls back to Default.isl (English).
+[LangOptions]
+LanguageName=繁體中文
+LanguageID=$0404
+LanguageCodePage=950
+DialogFontName=Microsoft JhengHei UI
+
+[Messages]
+SetupAppTitle=安裝程式
+SetupWindowTitle=安裝程式 - %1
+UninstallAppTitle=解除安裝
+UninstallAppFullTitle=解除安裝 %1
+ButtonBack=< 上一步(&B)
+ButtonNext=下一步(&N) >
+ButtonInstall=安裝(&I)
+ButtonOK=確定
+ButtonCancel=取消
+ButtonYes=是(&Y)
+ButtonNo=否(&N)
+ButtonFinish=完成(&F)
+ButtonBrowse=瀏覽(&R)...
+ButtonWizardBrowse=瀏覽(&R)...
+ConfirmTitle=確認
+ErrorTitle=錯誤
+ClickNext=按「下一步」繼續，或按「取消」結束安裝程式。
+SelectLanguageTitle=選擇安裝語言
+SelectLanguageLabel=選擇安裝過程要使用的語言。
+BrowseDialogTitle=瀏覽資料夾
+BrowseDialogLabel=在下面的清單中選擇資料夾，然後按「確定」。
+ButtonNewFolder=建立新資料夾(&M)
+NewFolderName=新資料夾
+DiskSpaceMBLabel=至少需要 [mb] MB 的可用磁碟空間。
+DiskSpaceGBLabel=至少需要 [gb] GB 的可用磁碟空間。
+DirExistsTitle=資料夾已存在
+DirExists=資料夾：%n%n%1%n%n已經存在。仍要安裝到這個資料夾嗎？
+StatusCreateDirs=正在建立資料夾...
+StatusSavingUninstall=正在儲存解除安裝資訊...
+StatusRollback=正在復原變更...
+StatusUninstalling=正在解除安裝 %1...
+UninstalledMost=%1 已解除安裝。%n%n有些項目無法移除，可以手動刪除。
+ExitSetupTitle=結束安裝
+ExitSetupMessage=安裝尚未完成。如果現在結束，程式將不會被安裝。%n%n你可以之後再執行安裝程式完成安裝。%n%n確定要結束嗎？
+WelcomeLabel1=歡迎使用 [name] 安裝精靈
+WelcomeLabel2=這會在你的電腦上安裝 [name/ver]。%n%nRGB Hub 透過 OpenRGB 統一控制主機板、顯示卡、記憶體、滑鼠等裝置的 RGB 燈效。%n%n建議在繼續之前先關閉 Armoury Crate 等燈光軟體的燈效控制。
+WizardSelectDir=選擇安裝位置
+SelectDirDesc=要把 [name] 安裝在哪裡？
+SelectDirLabel3=安裝程式會把 [name] 安裝到下列資料夾。
+SelectDirBrowseLabel=按「下一步」繼續。如果要選擇其他資料夾，請按「瀏覽」。
+WizardSelectTasks=選擇其他工作
+SelectTasksDesc=要執行哪些其他工作？
+SelectTasksLabel2=選擇安裝 [name] 時要執行的其他工作，然後按「下一步」。
+WizardReady=準備安裝
+ReadyLabel1=安裝程式已準備好在你的電腦上安裝 [name]。
+ReadyLabel2a=按「安裝」繼續，或按「上一步」檢查或變更設定。
+ReadyLabel2b=按「安裝」繼續。
+ReadyMemoDir=安裝位置：
+ReadyMemoTasks=其他工作：
+WizardPreparing=準備安裝中
+PreparingDesc=安裝程式正在準備在你的電腦上安裝 [name]。
+WizardInstalling=安裝中
+InstallingLabel=正在安裝 [name]，請稍候。
+FinishedHeadingLabel=[name] 安裝完成
+FinishedLabelNoIcons=已在你的電腦上安裝 [name]。
+FinishedLabel=已在你的電腦上安裝 [name]，可以從開始功能表或桌面捷徑啟動。
+ClickFinish=按「完成」結束安裝程式。
+StatusExtractFiles=正在解壓縮檔案...
+StatusCreateIcons=正在建立捷徑...
+StatusRunProgram=正在完成安裝...
+ConfirmUninstall=確定要完全移除 %1 嗎？%n%n你的燈效設定會保留，重新安裝後可以繼續使用。
+UninstallStatusLabel=正在從你的電腦移除 %1，請稍候。
+UninstalledAll=已從你的電腦移除 %1。
+
+[CustomMessages]
+DesktopIcon=建立桌面捷徑
+Shortcuts=捷徑：
+LaunchApp=立即啟動 RGB Hub
+Uninstall=解除安裝 RGB Hub
+FolderDrive=RGB Hub 只能安裝在使用 NTFS 的內接磁碟。%n%n請選擇其他資料夾。
+FolderShared=其他程式可以更改這個位置：%n%n%1%n%nRGB Hub 可能以系統管理員權限執行，所以必須放在受保護的資料夾。
+FolderSuggest=要改成安裝到這個資料夾嗎？%n%n%1
+FolderNotEmpty=這個資料夾裡已經有其他檔案：%n%n%1%n%n請選擇新的或空的資料夾。
+FolderFailed=無法使用這個資料夾：%n%n%1%n%n請選擇其他資料夾。
