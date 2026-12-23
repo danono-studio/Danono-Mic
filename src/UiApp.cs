@@ -71,6 +71,7 @@ static class UiApp
         app.Run();
         waiter.Unregister(null);
         quitting2.Unregister(null);
+        if (next == null) host.ReleasePushToTalk();
         return next;
     }
 

@@ -56,12 +56,15 @@ public sealed class AudioMeter
     const int MaxSamples = 48000 * 60;
     readonly System.Collections.Generic.List<short> _take = new();
     public volatile bool Recording;
+    /// Why the last recording could not start; null if it did.
+    public volatile string? Failure;
 
     public double RecordedSeconds { get { lock (_take) return _take.Count / 48000.0; } }
 
     public void StartRecording()
     {
         lock (_take) _take.Clear();
+        Failure = null;
         Recording = true;
         Start();
     }
@@ -122,14 +125,21 @@ public sealed class AudioMeter
         finally { Marshal.FreeHGlobal(memory); }
     }
 
+    void Fail(string why)
+    {
+        if (!Recording) return; // only the level bar was asking
+        Failure = why;
+        Recording = false;
+    }
+
     void Capture()
     {
         int device = FindDevice();
-        if (device < 0) return;
+        if (device < 0) { Fail("找不到這支麥克風的錄音裝置"); return; }
         var format = new WaveFormat { Tag = 1, Channels = 1, Rate = 48000, BytesPerSec = 96000, Align = 2, Bits = 16 };
         using var ready = new AutoResetEvent(false);
         if (waveInOpen(out var handle, device, ref format, ready.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero,
-                0x50000 /* CALLBACK_EVENT */) != 0) return;
+                0x50000 /* CALLBACK_EVENT */) != 0) { Fail("無法開啟麥克風錄音，請檢查 Windows 的麥克風權限"); return; }
 
         int size = Marshal.SizeOf<WaveHeader>();
         var headers = new IntPtr[BufferCount];

@@ -307,6 +307,8 @@ public sealed class Controller : IDisposable
     public void Import(string path)
     {
         var imported = AppConfig.LoadFrom(path);
+        Cfg.SaveTo(System.IO.Path.Combine(AppConfig.Folder, "config.before-import.json"));
+        imported.PttRestore = Cfg.PttRestore; // belongs to this computer's mic right now, not to the file
         Cfg = imported;
         _lastRuleProfile = "";
         _dirty = false;

@@ -21,6 +21,19 @@ public sealed class EffectSettings
     public int LiveColor { get; set; } = 4;
     public int MutedColor { get; set; } = 1;
 
+    public void Clean()
+    {
+        static bool Color(int c) => c is >= 0 and <= 9;
+        if (!Enum.IsDefined(Mode)) Mode = EffectMode.None;
+        Colors ??= new();
+        Colors.RemoveAll(c => !Color(c));
+        Speed = Math.Clamp(Speed, 1, 10);
+        MinBright = Math.Clamp(MinBright, 0, 100);
+        MaxBright = Math.Clamp(MaxBright, 0, 100);
+        if (!Color(LiveColor)) LiveColor = 4;
+        if (!Color(MutedColor)) MutedColor = 1;
+    }
+
     public EffectSettings Clone() => new()
     {
         Mode = Mode, Colors = Colors.ToList(), Speed = Speed, MinBright = MinBright, MaxBright = MaxBright,
@@ -66,6 +79,8 @@ public sealed class AppConfig
 
     public int PttMode { get; set; }                  // 0 off, 1 hold to talk, 2 hold to mute
     public string PttKey { get; set; } = "";
+    /// Mute state from before push-to-talk took over; kept here so it survives the window/tray handover.
+    public int? PttRestore { get; set; }
     public bool MuteSound { get; set; }
     public bool MuteOnLock { get; set; }
     public int IdleMinutes { get; set; }              // 0 = off
@@ -107,10 +122,41 @@ public sealed class AppConfig
 
     public static AppConfig LoadFrom(string path)
     {
-        var c = JsonSerializer.Deserialize(File.ReadAllText(path), Json.AppConfig);
-        if (c == null || c.Profiles == null || c.Effect?.Colors == null || c.Hotkeys == null || c.Rules == null || c.CustomEqs == null)
+        var text = File.ReadAllText(path);
+        // Every property has a default, so look at the file itself to tell a settings file from any other JSON.
+        using (var document = JsonDocument.Parse(text))
+        {
+            var root = document.RootElement;
+            bool Has(string name, JsonValueKind kind) => root.TryGetProperty(name, out var v) && v.ValueKind == kind;
+            if (root.ValueKind != JsonValueKind.Object || !Has("Profiles", JsonValueKind.Array)
+                || !Has("Effect", JsonValueKind.Object) || !Has("Hotkeys", JsonValueKind.Object))
+                throw new InvalidDataException("這不是 Danono Mic 的設定檔");
+        }
+        var c = JsonSerializer.Deserialize(text, Json.AppConfig);
+        if (c == null || c.Profiles == null || c.Effect == null || c.Hotkeys == null || c.Rules == null || c.CustomEqs == null)
             throw new InvalidDataException("這不是 Danono Mic 的設定檔");
+        c.Clean();
         return c;
+    }
+
+    /// Drops empty entries and brings numbers into range, so a damaged file cannot break the window.
+    void Clean()
+    {
+        Profiles.RemoveAll(p => p == null || string.IsNullOrWhiteSpace(p.Name));
+        foreach (var p in Profiles)
+        {
+            p.Regs ??= new();
+            p.Effect?.Clean();
+        }
+        CustomEqs.RemoveAll(e => e == null || e.Name == null || e.Values?.Length != EqPresets.Bands * EqPresets.Fields);
+        Rules.RemoveAll(r => r == null || r.Process == null || r.Profile == null);
+        foreach (var key in Hotkeys.Where(h => h.Value == null).Select(h => h.Key).ToList()) Hotkeys.Remove(key);
+        Effect.Clean();
+        if (PttMode is < 0 or > 2) PttMode = 0;
+        if (IdleMinutes is not (0 or 5 or 10 or 30 or 60)) IdleMinutes = 0;
+        PttKey ??= "";
+        FallbackProfile ??= "";
+        DeviceId ??= "";
     }
 
     public void Save()

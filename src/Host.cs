@@ -172,10 +172,21 @@ sealed class Host : IDisposable
     void PushToTalk()
     {
         int mode = _c.Cfg.PttMode;
-        if (mode == 0 || !_c.Ready || _c.Calibrating || !Keys.TryParse(_c.Cfg.PttKey, out _, out var vk))
+        if (mode == 0 || !Keys.TryParse(_c.Cfg.PttKey, out _, out var vk))
+        {
+            _pttArmed = false;
+            ReleasePushToTalk();
+            return;
+        }
+        if (!_c.Ready || _c.Calibrating)
         {
             _pttArmed = false;
             return;
+        }
+        if (_c.Cfg.PttRestore == null)
+        {
+            _c.Cfg.PttRestore = _c.Get(Reg.Mute);
+            _c.Save();
         }
         bool down = (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
         if (_pttArmed && down == _pttDown) return;
@@ -183,6 +194,15 @@ sealed class Host : IDisposable
         _pttDown = down;
         bool muted = mode == 1 ? !down : down; // 1 = hold to talk, 2 = hold to mute
         _c.Set(Reg.Mute, muted ? 1 : 0);
+    }
+
+    /// Puts the mic back as it was before push-to-talk: when it is switched off, and when the program really quits.
+    public void ReleasePushToTalk()
+    {
+        if (_c.Cfg.PttRestore is not int before || !_c.Ready) return;
+        _c.Cfg.PttRestore = null;
+        _c.Save();
+        _c.Set(Reg.Mute, before);
     }
 
     void AutoMute()

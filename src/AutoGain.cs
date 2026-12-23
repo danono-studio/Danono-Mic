@@ -26,6 +26,7 @@ static class AutoGain
                 c.Recorder.StartRecording();
                 await Task.Delay(5000, token);
                 c.Recorder.StopRecording();
+                if (c.Recorder.Failure is { } why) return why + "，增益維持原本的數值。";
                 var level = SpeechLevel(c.Recorder.Take());
                 if (level == null) return "沒聽到說話聲，增益維持原本的數值。";
                 double diff = TargetDb - level.Value;

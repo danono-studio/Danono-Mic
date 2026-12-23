@@ -90,6 +90,7 @@ static class Program
         MessageWindow.Loop();
         showing.Unregister(null);
         quitting.Unregister(null);
+        if (next == null) host.ReleasePushToTalk();
         return next;
     }
 }

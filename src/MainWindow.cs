@@ -190,6 +190,8 @@ sealed partial class MainWindow : Window
             play.IsEnabled = stop.IsEnabled = export.IsEnabled = !recording && seconds > 0;
             if (recording)
                 status.Text = _c.Get(Reg.Mute) == 1 ? "目前是靜音，錄到的會是無聲" : $"錄音中 {seconds:0} 秒";
+            else if (_c.Recorder.Failure is { } why)
+                status.Text = why;
             else if (wasRecording)
                 status.Text = $"已錄 {seconds:0.0} 秒";
             wasRecording = recording;
@@ -220,9 +222,8 @@ sealed partial class MainWindow : Window
             {
                 _c.Cfg.PttMode = v;
                 _c.Save();
-                if (v != 0 && _c.Cfg.PttKey.Length == 0) { _toast.Text = "先在下面的「按鍵」欄位設定一個鍵"; return; }
-                if (v == 0 || !_c.Ready) return; // without a key, muting here would leave no way back
-                _c.Set(Reg.Mute, v == 1 ? 1 : 0);
+                // The background host mutes and restores, so it can remember how the mic was before.
+                if (v != 0 && _c.Cfg.PttKey.Length == 0) _toast.Text = "先在下面的「按鍵」欄位設定一個鍵";
             }, 240);
         mode.HorizontalAlignment = HorizontalAlignment.Left;
 
@@ -302,7 +303,7 @@ sealed partial class MainWindow : Window
             Ui.Button("匯入設定", () =>
             {
                 var dialog = new OpenFileDialog { Filter = "設定檔|*.json" };
-                if (dialog.ShowDialog(this) != true || !Confirm("匯入會取代目前所有設定，繼續？")) return;
+                if (dialog.ShowDialog(this) != true || !Confirm("匯入會取代目前所有設定（原設定會備份成 config.before-import.json），繼續？")) return;
                 try { _c.Import(dialog.FileName); RestartRequested?.Invoke(); }
                 catch (Exception e) { _toast.Text = "匯入失敗：" + e.Message; }
             })));
@@ -698,6 +699,7 @@ sealed partial class MainWindow : Window
         });
 
         Fill();
+        _c.HotkeysChanged += Fill;
         return Ui.Stack(
             Ui.Card("設定檔",
                 Ui.Label("一次切換降噪、壓縮、限幅、EQ 和燈光。前三個有快捷鍵。內建的三組是建議起始值，可以自己覆蓋。", 12, Theme.Dim),
