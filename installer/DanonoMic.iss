@@ -11,6 +11,9 @@
   #define OldDirName "PD200X控制台"  ; program folder of the previous version
 #endif
 #define AppExe "DanonoMic.exe"
+; Windows caches a shortcut's picture by file name. Shortcuts point at an icon file whose name changes
+; only when the picture does, so an update shows the new icon at once and an unchanged one stays put.
+#define IconFile "icon-" + Copy(GetSHA1OfFile(SourcePath + "..\src\app.ico"), 1, 8) + ".ico"
 #define RunKey "Software\Microsoft\Windows\CurrentVersion\Run"
 #ifndef AppVersion
   #error Run build.ps1 instead of compiling this file directly
@@ -33,7 +36,9 @@ DisableWelcomePage=no
 OutputDir=..\dist
 OutputBaseFilename=Danono_Mic_Setup_{#AppVersion}
 SetupIconFile=..\src\app.ico
-UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayIcon={app}\{#IconFile}
+; tells Explorer to re-read icons when setup finishes
+ChangesAssociations=yes
 UninstallDisplayName={#AppName}
 Compression=lzma2/max
 SolidCompression=yes
@@ -83,18 +88,21 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Opt
 Name: "autostart"; Description: "{cm:AutoStart}"; GroupDescription: "{cm:Options}"; Flags: unchecked
 
 [InstallDelete]
+Type: files; Name: "{app}\icon-*.ico"
+Type: files; Name: "{userappdata}\{#DataName}\taskbar-icon-*.ico"
 ; the program under its previous name
 Type: files; Name: "{localappdata}\Programs\{#OldDirName}\{#OldDirName}.exe"
 Type: files; Name: "{userprograms}\PD200X 控制台.lnk"
 
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\src\app.ico"; DestDir: "{app}"; DestName: "{#IconFile}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#IconFile}"
 ; The uninstaller itself is called unins000.exe, which nobody recognizes
 Name: "{app}\{cm:Uninstall}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#IconFile}"; Tasks: desktopicon
 
 [Registry]
 ; Not on silent updates, so that turning it off inside the program stays off
@@ -127,7 +135,7 @@ var
 function InstalledDir: String;
 var
   Value: String;
-  P: Integer;
+  I: Integer;
 begin
   Result := '';
   if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + '{' + '{#AppGuid}' + '}_is1',
@@ -137,13 +145,16 @@ begin
   begin
     // "C:\...\DanonoMic.exe" --tray
     if Copy(Value, 1, 1) = '"' then Delete(Value, 1, 1);
-    P := Pos('.exe', Lowercase(Value));
-    if P > 0 then
-    begin
-      Value := Copy(Value, 1, P + 3);
-      if (CompareText(ExtractFileName(Value), '{#AppExe}') = 0) and FileExists(Value) then
-        Result := ExtractFileDir(Value);
-    end;
+    // Compare character by character: with a one-character needle Pos counts ANSI bytes, which is
+    // wrong after Chinese in the path. ('.exe' was not affected in Inno Setup 6.7.4.)
+    for I := 1 to Length(Value) - 3 do
+      if CompareText(Copy(Value, I, 4), '.exe') = 0 then
+      begin
+        Value := Copy(Value, 1, I + 3);
+        if (CompareText(ExtractFileName(Value), '{#AppExe}') = 0) and FileExists(Value) then
+          Result := ExtractFileDir(Value);
+        Break;
+      end;
   end;
 end;
 
@@ -181,9 +192,63 @@ begin
   Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
 end;
 
+procedure SHChangeNotify(EventId: Integer; Flags: Cardinal; Item1: String; Item2: Integer);
+  external 'SHChangeNotify@shell32.dll stdcall';
+
+// Shortcuts the user made (taskbar pins above all) are edited where they are, never replaced, so a pin
+// keeps its place and the running window still groups with it. Remove = uninstalling.
+procedure FixShortcuts(Folder: String; Remove: Boolean);
+var
+  Found: TFindRec;
+  Shell, Link: Variant;
+  Path, Target, Exe: String;
+begin
+  Exe := ExpandConstant('{app}\{#AppExe}');
+  if not FindFirst(Folder + '\*.lnk', Found) then Exit;
+  try
+    repeat
+      Path := Folder + '\' + Found.Name;
+      try
+        Shell := CreateOleObject('WScript.Shell');
+        Link := Shell.CreateShortcut(Path);
+        Target := Link.TargetPath;
+        // this program, or the one it used to be called
+        if (CompareText(Target, Exe) = 0) or
+           (CompareText(Target, ExpandConstant('{localappdata}\Programs\{#OldDirName}\{#OldDirName}.exe')) = 0) then
+        begin
+          if Remove then
+            DeleteFile(Path)
+          else
+          begin
+            Link.TargetPath := Exe;
+            Link.WorkingDirectory := ExpandConstant('{app}');
+            Link.IconLocation := ExpandConstant('{app}\{#IconFile}') + ',0';
+            Link.Save;
+            SHChangeNotify($2000, $5, Path, 0);  // this shortcut changed
+          end;
+        end;
+      except
+        Log('Could not update shortcut ' + Path + ': ' + GetExceptionMessage);
+      end;
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+function PinFolder: String;
+begin
+  Result := ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar');
+end;
+
 // Start-with-Windows chosen in the previous version carries over
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssPostInstall then
+  begin
+    FixShortcuts(PinFolder, False);
+    FixShortcuts(ExpandConstant('{userdesktop}'), False);
+  end;
   if (CurStep = ssPostInstall) and RegValueExists(HKCU, '{#RunKey}', '{#OldName}') then
   begin
     RegWriteStringValue(HKCU, '{#RunKey}', '{#DataName}', '"' + ExpandConstant('{app}\{#AppExe}') + '" --tray');
@@ -249,6 +314,7 @@ begin
     if not UninstallSilent then
       if not AskKeepData then Abort;
   end;
+  if CurUninstallStep = usUninstall then FixShortcuts(PinFolder, True);
   if CurUninstallStep = usPostUninstall then
   begin
     RegDeleteValue(HKCU, '{#RunKey}', '{#OldName}');
