@@ -17,7 +17,7 @@
     <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RootNamespace>Pd200x</RootNamespace>
-    <Version>3.3.1</Version>
+    <Version>3.4.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
