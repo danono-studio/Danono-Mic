@@ -23,7 +23,7 @@ sealed partial class Host
         {
             // A held key from the previous device or before a manual mute
             // is not a new request to open the microphone.
-            _waitForRelease = down && _pttOwner != null;
+            _waitForRelease = down && (_pttOwner != null || cfg.PttMode == 1);
             // Only carry the original value across a UI/tray handover on the same endpoint.
             if (_pttOwner != null || _c.DeviceId.Length == 0 || cfg.PttDevice != _c.DeviceId
                 || cfg.PttRestore is not (0 or 1))
@@ -57,6 +57,34 @@ sealed partial class Host
         if (_c.Ready && owner == Current && !_locked && !_autoMuted && !_c.Calibrating
             && before is 0 or 1 && before != _c.Get(Reg.Mute))
             _c.AutomaticMute(before);
+    }
+
+    int? _idleDone;
+
+    void TickIdle(uint idle)
+    {
+        int minutes = _c.Cfg.IdleMinutes;
+        if (_locked || minutes <= 0) return;
+        if (idle < minutes * 60_000u)
+        {
+            _idleDone = null;
+            if (_autoMuted) AutoUnmute();
+        }
+        else if (_c.Ready && _idleDone != _c.Connection)
+        {
+            // Once only: unmuting with the mic's own button is not keyboard or mouse input.
+            _idleDone = _c.Connection;
+            AutoMute();
+        }
+    }
+
+    /// Puts the mic being switched away from back the way push-to-talk found it.
+    /// The owner is kept, so a key still held cannot open the next mic.
+    public void LeavePushToTalk()
+    {
+        var owner = _pttOwner;
+        ReleasePushToTalk();
+        _pttOwner = owner;
     }
 
     void AutoMute()

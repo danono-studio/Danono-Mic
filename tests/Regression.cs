@@ -18,6 +18,10 @@ public sealed class AudioMeter
     public void StartRecording() => Recording = true;
     public void StopRecording() => Recording = false;
     public short[] Take() => Array.Empty<short>();
+    public string? CalibrationFailure => Failure;
+    public void StartCalibration() => Recording = true;
+    public void StopCalibration() => Recording = false;
+    public short[] CalibrationSamples() => Array.Empty<short>();
 }
 
 sealed partial class Host
@@ -53,6 +57,7 @@ sealed partial class Host
     }
     static async Task Main()
     {
+        CheckTakesAndHid();
         var h = new Host();
         var c = h._c;
         var task = AutoGain.Run(c, _=>{}, default);
@@ -134,6 +139,48 @@ sealed partial class Host
         h.Attach("B",1);
         h.Press(1,true);
         Check(h.Mute==1,"held key cannot open B");
+        h = new Host();
+        // T3: a new process (window closed to tray) must not treat a held key as a new press
+        h = new Host();
+        h.Attach("A",1);
+        h.Press(1,true);
+        Check(h.Mute==1,"T3 key already held at start does not open the mic");
+        h.Press(1);
+        h.Press(1,true);
+        Check(h.Mute==0,"T3 pressing again works");
+        h = new Host();
+        h.Press(2,true);
+        Check(h.Mute==1,"T3 held mute key still mutes at start");
+        // T1: unmuting with the mic button while still idle must stick
+        h = new Host();
+        h._c.Cfg.IdleMinutes = 5;
+        h.TickIdle(300_000);
+        Check(h.Mute==1,"T1 idle mutes");
+        h._c.Set(Reg.Mute,0);
+        h.TickIdle(301_000);
+        Check(h.Mute==0,"T1 manual unmute while idle stays");
+        h.TickIdle(0);
+        h.TickIdle(300_000);
+        Check(h.Mute==1,"T1 next idle period mutes again");
+        // T2: the old mic is restored before switching, and a held key cannot open the new one
+        h = new Host();
+        h._c.LeavingDevice = h.LeavePushToTalk;
+        h.Press(1);
+        h.Press(1,true);
+        h._c.LeaveDevice();
+        Check(h.Mute==0,"T2 old mic back to its earlier state");
+        h._c.Reconnect();
+        h.Attach("B",1);
+        h.Press(1,true);
+        Check(h.Mute==1,"T2 held key cannot open the new mic");
+        h = new Host();
+        h._c.LeavingDevice = h.LeavePushToTalk;
+        h.Attach("A",1);
+        h.Press(1);
+        h.Press(1,true);
+        h._c.LeaveDevice();
+        Check(h.Mute==1,"T2 old mic that started muted is muted again");
+
         h = new Host();
         task = AutoGain.Run(h._c, _=>{}, default);
         await Task.Delay(850);

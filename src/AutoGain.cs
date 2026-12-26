@@ -27,7 +27,7 @@ static class AutoGain
             finished = true;
             c.AbortCalibration = null;
             if (connection != c.Connection) return;
-            c.Recorder.StopRecording();
+            c.Recorder.StopCalibration();
             if (!c.Ready) return;
             if (!keep && c.Get(Reg.Gain) != original) c.Set(Reg.Gain, original);
             if (restoreMute && manual == c.ManualMuteVersion && c.Get(Reg.Mute) != mute)
@@ -43,12 +43,12 @@ static class AutoGain
                 status($"第 {round} 次測量（最多 3 次）：請用平常的音量持續說話…");
                 await Task.Delay(700, stop.Token);
                 stop.Token.ThrowIfCancellationRequested();
-                c.Recorder.StartRecording();
+                c.Recorder.StartCalibration();
                 await Task.Delay(5000, stop.Token);
                 stop.Token.ThrowIfCancellationRequested();
-                c.Recorder.StopRecording();
-                if (c.Recorder.Failure is { } why) return why + "，增益維持原本的數值。";
-                var level = SpeechLevel(c.Recorder.Take());
+                c.Recorder.StopCalibration();
+                if (c.Recorder.CalibrationFailure is { } why) return why + "，增益維持原本的數值。";
+                var level = SpeechLevel(c.Recorder.CalibrationSamples());
                 if (level == null) return "沒聽到說話聲，增益維持原本的數值。";
                 double diff = TargetDb - level.Value;
                 if (Math.Abs(diff) <= 3)

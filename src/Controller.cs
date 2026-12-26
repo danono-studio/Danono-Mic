@@ -42,6 +42,18 @@ public sealed class Controller : IDisposable
     internal int Connection { get; private set; }
     internal int ManualMuteVersion { get; private set; }
 
+    internal Action? LeavingDevice;
+
+    /// Call while the old mic is still attached, before switching to another one.
+    internal void LeaveDevice()
+    {
+        AbortCalibration?.Invoke(true);
+        LeavingDevice?.Invoke();
+        // Closing the mic drops queued writes, so let them go out first.
+        for (int i = 0; i < 50 && !Mic.Idle; i++) Thread.Sleep(20);
+        if (Mic.Connected) Thread.Sleep(80);
+    }
+
     void InvalidateConnection()
     {
         Ready = false;
@@ -236,6 +248,7 @@ public sealed class Controller : IDisposable
         Remember();
         Recorder.StopRecording();
         Recorder.Stop();
+        if (id != DeviceId) LeaveDevice();
         Reconnect();
         Connect();
     }
@@ -275,7 +288,7 @@ public sealed class Controller : IDisposable
         // In automatic mode: go to the PD200X once it can be controlled, otherwise follow the Windows default.
         else move = !NoHid && devices.Any(d => d.IsPd200x) && Mic.Open()
                     || !devices.Any(d => d.IsPd200x && d.Id == DeviceId) && devices.Any(d => d.IsDefault && d.Id != DeviceId);
-        if (move) Reconnect();
+        if (move) { LeaveDevice(); Reconnect(); }
     }
 
     // ---- remembered settings ----------------------------------------------
@@ -568,6 +581,13 @@ public sealed class Controller : IDisposable
 
     // ---- polling and auto switching --------------------------------------
 
+    internal static bool ShouldLeaveHid(string preferred, string current, List<MicDevice> devices)
+    {
+        // Connect uses the first PD200X for HID, even when another PD200X was selected.
+        return preferred.Length != 0 && preferred != current
+            && devices.Any(d => d.Id == preferred && !d.IsPd200x);
+    }
+
     /// Reconnecting, auto switching, saving and reading knob changes. About once a second.
     public async void SlowTick()
     {
@@ -582,6 +602,21 @@ public sealed class Controller : IDisposable
 
         if (!Ready) { Connect(); return; }
         if (Generic) { PollWindows(); return; }
+        if (!Calibrating && !Recorder.Recording && Cfg.DeviceId.Length != 0
+            && Environment.TickCount64 - _rescanAt >= 3000)
+        {
+            _rescanAt = Environment.TickCount64;
+            if (ShouldLeaveHid(Cfg.DeviceId, DeviceId, AudioDevices.List()))
+            {
+                if (_effectRunning) RestoreLight();
+                _lastSet = 0;
+                Remember();
+                Recorder.Stop();
+                LeaveDevice();
+                Reconnect();
+                return;
+            }
+        }
         AutoSwitch();
         Remember();
 

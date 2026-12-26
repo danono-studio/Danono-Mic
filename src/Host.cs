@@ -42,6 +42,7 @@ sealed partial class Host : IDisposable
         _c.Changed += UpdateTray;
         _c.MuteChanged += OnMuteChanged;
         _c.HotkeysChanged += RegisterHotkeys;
+        _c.LeavingDevice = LeavePushToTalk;
         RegisterHotkeys();
     }
 
@@ -178,13 +179,8 @@ sealed partial class Host : IDisposable
 
     void IdleMute()
     {
-        int minutes = _c.Cfg.IdleMinutes;
-        if (_locked || minutes <= 0) return;
         var info = new Native.LASTINPUTINFO { size = 8 };
-        if (!Native.GetLastInputInfo(ref info)) return;
-        uint idle = unchecked((uint)Environment.TickCount - info.time);
-        if (idle >= minutes * 60_000u) { if (!_autoMuted) AutoMute(); }
-        else if (_autoMuted) AutoUnmute();
+        if (Native.GetLastInputInfo(ref info)) TickIdle(unchecked((uint)Environment.TickCount - info.time));
     }
 
     public void Dispose()

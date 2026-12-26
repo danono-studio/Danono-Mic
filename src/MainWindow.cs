@@ -156,6 +156,7 @@ sealed partial class MainWindow : Window
         var record = new Button { Content = "開始錄音", Padding = new Thickness(14, 6, 14, 6) };
         var play = Ui.Button("播放", () =>
         {
+            if (_c.Calibrating) return;
             var wav = _c.Recorder.Wav();
             if (wav == null) return;
             player.Stop();
@@ -165,6 +166,7 @@ sealed partial class MainWindow : Window
         var stop = Ui.Button("停止播放", () => player.Stop());
         var export = Ui.Button("匯出 WAV", () =>
         {
+            if (_c.Calibrating) return;
             var wav = _c.Recorder.Wav();
             if (wav == null) return;
             var dialog = new SaveFileDialog { Filter = "WAV 音訊|*.wav", FileName = $"麥克風試錄 {DateTime.Now:MMdd-HHmm}.wav" };
@@ -174,6 +176,7 @@ sealed partial class MainWindow : Window
         });
         record.Click += (_, _) =>
         {
+            if (_c.Calibrating) return;
             if (_c.Recorder.Recording) { _c.Recorder.StopRecording(); return; }
             if (!_c.Ready) return;
             player.Stop();
@@ -184,7 +187,7 @@ sealed partial class MainWindow : Window
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         timer.Tick += (_, _) =>
         {
-            bool recording = _c.Recorder.Recording;
+            bool recording = !_c.Calibrating && _c.Recorder.Recording;
             double seconds = _c.Recorder.RecordedSeconds;
             record.Content = recording ? "停止錄音" : "開始錄音";
             play.IsEnabled = stop.IsEnabled = export.IsEnabled = !recording && seconds > 0;
@@ -198,7 +201,13 @@ sealed partial class MainWindow : Window
         };
         timer.Start();
 
-        return Ui.Card("錄音試聽", Ui.Row(record, play, stop, export), new Border { Height = 8 }, status);
+        var controls = Ui.Row(record, play, stop, export);
+        _refresh.Add(() =>
+        {
+            controls.IsEnabled = !_c.Calibrating;
+            if (_c.Calibrating) player.Stop();
+        });
+        return Ui.Card("錄音試聽", controls, new Border { Height = 8 }, status);
     }
 
     StackPanel CalibrateControls()
@@ -209,7 +218,7 @@ sealed partial class MainWindow : Window
         {
             button.IsEnabled = false;
             try { status.Text = await AutoGain.Run(_c, s => status.Text = s, _closing.Token); }
-            finally { button.IsEnabled = true; }
+            finally { button.IsEnabled = true; Refresh(); }
         };
         return Ui.Stack(button, status);
     }

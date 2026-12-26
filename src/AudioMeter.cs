@@ -52,44 +52,20 @@ public sealed class AudioMeter
 
     public bool Running => _thread is { IsAlive: true };
 
-    // ---- test recording, kept in memory only until exported ----
-    const int MaxSamples = 48000 * 60;
-    readonly System.Collections.Generic.List<short> _take = new();
-    public volatile bool Recording;
-    /// Why the last recording could not start; null if it did.
-    public volatile string? Failure;
+    readonly Takes _takes = new();
+    // Either kind of capture must keep waveIn open during FastTick.
+    public bool Recording => _takes.Recording;
+    public string? Failure => _takes.Trial.Failure;
+    public double RecordedSeconds => _takes.Trial.RecordedSeconds;
+    public byte[]? Wav() => _takes.Trial.Wav();
+    public short[] Take() => _takes.Trial.Samples();
+    public void StartRecording() { _takes.Trial.Start(); Start(); }
+    public void StopRecording() => _takes.Trial.Stop();
 
-    public double RecordedSeconds { get { lock (_take) return _take.Count / 48000.0; } }
-
-    public void StartRecording()
-    {
-        lock (_take) _take.Clear();
-        Failure = null;
-        Recording = true;
-        Start();
-    }
-
-    public void StopRecording() => Recording = false;
-
-    public short[] Take() { lock (_take) return _take.ToArray(); }
-
-    /// The take as a 48 kHz mono 16-bit WAV file, or null if there is none.
-    public byte[]? Wav()
-    {
-        lock (_take)
-        {
-            if (_take.Count == 0) return null;
-            var stream = new System.IO.MemoryStream();
-            var w = new System.IO.BinaryWriter(stream);
-            int bytes = _take.Count * 2;
-            w.Write("RIFF"u8); w.Write(36 + bytes); w.Write("WAVEfmt "u8); w.Write(16);
-            w.Write((short)1); w.Write((short)1); w.Write(48000); w.Write(96000); w.Write((short)2); w.Write((short)16);
-            w.Write("data"u8); w.Write(bytes);
-            foreach (var s in _take) w.Write(s);
-            w.Flush();
-            return stream.ToArray();
-        }
-    }
+    internal string? CalibrationFailure => _takes.Calibration.Failure;
+    internal short[] CalibrationSamples() => _takes.Calibration.Samples();
+    internal void StartCalibration() { _takes.Calibration.Start(); Start(); }
+    internal void StopCalibration() => _takes.Calibration.Stop();
 
     public void Start()
     {
@@ -127,9 +103,7 @@ public sealed class AudioMeter
 
     void Fail(string why)
     {
-        if (!Recording) return; // only the level bar was asking
-        Failure = why;
-        Recording = false;
+        _takes.Fail(why);
     }
 
     void Capture()
@@ -169,12 +143,7 @@ public sealed class AudioMeter
                     int peak = 0;
                     for (int i = 0; i < count; i++) peak = Math.Max(peak, Math.Abs((int)samples[i]));
                     LevelDb = peak == 0 ? -60 : (float)Math.Max(-60, 20 * Math.Log10(peak / 32768.0));
-                    if (Recording)
-                        lock (_take)
-                        {
-                            for (int i = 0; i < count && _take.Count < MaxSamples; i++) _take.Add(samples[i]);
-                            if (_take.Count >= MaxSamples) Recording = false;
-                        }
+                    _takes.Append(samples.AsSpan(0, count));
                     Buffers++;
                     waveInAddBuffer(handle, headers[next], size);
                     next = (next + 1) % BufferCount;
