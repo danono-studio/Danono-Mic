@@ -45,6 +45,9 @@ static class Program
             return 1;
         }
 
+        // Later, because after an update the installer that started this process is still running.
+        _ = System.Threading.Tasks.Task.Delay(30_000).ContinueWith(_ => Update.Cleanup());
+
         string? next;
         try { next = tray ? RunBackground(show, quit) : UiApp.Run(show, quit); }
         catch (Exception e)

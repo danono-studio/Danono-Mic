@@ -475,7 +475,11 @@ sealed partial class MainWindow : Window
                 if (_c.Cfg.CustomEqs.Contains(eq))
                 {
                     var delete = new MenuItem { Header = "刪除這個音色" };
-                    delete.Click += (_, _) => { _c.Cfg.CustomEqs.Remove(eq); _c.Save(); FillPresets(); Refresh(); };
+                    delete.Click += (_, _) =>
+                    {
+                        if (!Confirm($"刪除音色「{eq.Name}」？")) return;
+                        _c.Cfg.CustomEqs.Remove(eq); _c.Save(); FillPresets(); Refresh();
+                    };
                     b.ContextMenu = new ContextMenu { Items = { delete } };
                 }
                 presets.Children.Add(b);
@@ -488,6 +492,7 @@ sealed partial class MainWindow : Window
         {
             var n = name.Text.Trim();
             if (n.Length == 0 || !_c.Ready) { _toast.Text = "先輸入音色名稱"; return; }
+            if (_c.Cfg.CustomEqs.Any(e => e.Name == n) && !Confirm($"已經有音色「{n}」，用目前的 EQ 覆蓋？")) return;
             _c.Cfg.CustomEqs.RemoveAll(e => e.Name == n);
             _c.Cfg.CustomEqs.Add(new NamedEq { Name = n, Values = _c.EqValues() });
             _c.Save();

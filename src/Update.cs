@@ -28,6 +28,24 @@ static class Update
         }
     }
 
+    static string DownloadFolder => Path.Combine(Path.GetTempPath(), "DanonoMicUpdate");
+
+    /// Deletes installers that have done their job: this version and older. A newer one may still be in use.
+    public static void Cleanup(string? folder = null, Version? current = null)
+    {
+        try
+        {
+            foreach (var path in Directory.GetFiles(folder ?? DownloadFolder, Prefix + "*.exe"))
+            {
+                if (!Version.TryParse(Path.GetFileNameWithoutExtension(path)[Prefix.Length..], out var version)
+                    || version > (current ?? Current)) continue;
+                try { File.Delete(path); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // still running; next start
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // nothing downloaded yet
+    }
+
     static HttpClient Client()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
@@ -72,7 +90,7 @@ static class Update
     public static async Task<string> Download(Release release, Action<int> percent)
     {
         if (release.Size is <= 0 or > 300_000_000) throw new InvalidDataException("安裝檔大小不合理");
-        var folder = Path.Combine(Path.GetTempPath(), "DanonoMicUpdate");
+        var folder = DownloadFolder;
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, Prefix + release.Version + ".exe");
 

@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../src/Takes.cs" />
+    <Compile Include="../src/Takes.cs;../src/Update.cs" />
     <Compile Include="../src/Controller.cs;../src/Host.Mute.cs;../src/AutoGain.cs;../src/Config.cs;../src/Mic.cs;../src/Devices.cs;../src/Win32.cs" />
   </ItemGroup>
 </Project>

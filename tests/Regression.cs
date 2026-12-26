@@ -57,7 +57,7 @@ sealed partial class Host
     }
     static async Task Main()
     {
-        CheckTakesAndHid();
+        CheckTakesAndHid(); CheckCleanup();
         var h = new Host();
         var c = h._c;
         var task = AutoGain.Run(c, _=>{}, default);
