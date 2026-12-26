@@ -13,18 +13,39 @@ static class AutoGain
     public static async Task<string> Run(Controller c, Action<string> status, CancellationToken token)
     {
         if (!c.Ready) return "找不到麥克風";
+        if (c.Calibrating || c.Recorder.Recording) return "請先停止錄音或校準";
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        int connection = c.Connection, manual = c.ManualMuteVersion;
         int mute = c.Get(Reg.Mute), original = c.Get(Reg.Gain), gain = original;
         bool keep = false;
-        c.Calibrating = true;
+        bool finished = false;
+        // Run synchronously before detaching the old endpoint. An old continuation
+        // must never stop a new recording or write to a replacement microphone.
+        void Finish(bool restoreMute)
+        {
+            if (finished) return;
+            finished = true;
+            c.AbortCalibration = null;
+            if (connection != c.Connection) return;
+            c.Recorder.StopRecording();
+            if (!c.Ready) return;
+            if (!keep && c.Get(Reg.Gain) != original) c.Set(Reg.Gain, original);
+            if (restoreMute && manual == c.ManualMuteVersion && c.Get(Reg.Mute) != mute)
+                c.AutomaticMute(mute);
+        }
+        c.AbortCalibration = restore => { Finish(restore); stop.Cancel(); };
         try
         {
-            c.Set(Reg.Mute, 0);
+            stop.Token.ThrowIfCancellationRequested();
+            c.AutomaticMute(0);
             for (int round = 1; round <= 3; round++)
             {
                 status($"第 {round} 次測量（最多 3 次）：請用平常的音量持續說話…");
-                await Task.Delay(700, token);
+                await Task.Delay(700, stop.Token);
+                stop.Token.ThrowIfCancellationRequested();
                 c.Recorder.StartRecording();
-                await Task.Delay(5000, token);
+                await Task.Delay(5000, stop.Token);
+                stop.Token.ThrowIfCancellationRequested();
                 c.Recorder.StopRecording();
                 if (c.Recorder.Failure is { } why) return why + "，增益維持原本的數值。";
                 var level = SpeechLevel(c.Recorder.Take());
@@ -41,14 +62,8 @@ static class AutoGain
             keep = true;
             return $"已把增益調到 {gain}。覺得不對可以再跑一次，或手動微調。";
         }
-        catch (OperationCanceledException) { return "已取消，增益維持原本的數值。"; }
-        finally
-        {
-            c.Recorder.StopRecording();
-            if (!keep) c.Set(Reg.Gain, original);
-            c.Set(Reg.Mute, mute);
-            c.Calibrating = false;
-        }
+        catch (OperationCanceledException) { return "校準已取消。"; }
+        finally { Finish(true); }
     }
 
     /// 95th percentile of the 30 ms block peaks that are louder than room noise; null if nobody spoke.

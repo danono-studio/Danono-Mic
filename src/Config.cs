@@ -81,6 +81,7 @@ public sealed class AppConfig
     public string PttKey { get; set; } = "";
     /// Mute state from before push-to-talk took over; kept here so it survives the window/tray handover.
     public int? PttRestore { get; set; }
+    public string PttDevice { get; set; } = "";
     public bool MuteSound { get; set; }
     public bool MuteOnLock { get; set; }
     public int IdleMinutes { get; set; }              // 0 = off

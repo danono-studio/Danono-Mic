@@ -37,7 +37,23 @@ public sealed class Controller : IDisposable
     public string DeviceId { get; private set; } = "";
     long _rescanAt, _meterStarted;
     public bool WindowVisible;
-    public bool Calibrating;
+    internal Action<bool>? AbortCalibration;
+    public bool Calibrating => AbortCalibration != null;
+    internal int Connection { get; private set; }
+    internal int ManualMuteVersion { get; private set; }
+
+    void InvalidateConnection()
+    {
+        Ready = false;
+        AbortCalibration?.Invoke(false);
+        Connection++;
+        if (Cfg.PttRestore != null)
+        {
+            Cfg.PttRestore = null;
+            Cfg.PttDevice = "";
+            Save();
+        }
+    }
     /// Set by the developer test so it does not touch the user's config file.
     public bool NoSave;
 
@@ -65,7 +81,7 @@ public sealed class Controller : IDisposable
         _readOnly = readOnly;
         NoHid = noHid;
         Mic.Reported += OnReported;
-        Mic.Disconnected += () => _sync.Post(_ => { Ready = false; Changed?.Invoke(); }, null);
+        Mic.Disconnected += () => _sync.Post(_ => { if (!Generic) { InvalidateConnection(); Changed?.Invoke(); } }, null);
         Mic.Error += m => _sync.Post(_ => Notice?.Invoke(m), null);
         Connect();
     }
@@ -92,27 +108,40 @@ public sealed class Controller : IDisposable
 
     public int Get(ushort a, int fallback = 0) => _regs.TryGetValue(a, out var v) ? v : fallback;
 
-    void Store(ushort a, int v)
+    void Store(ushort a, int v, bool automatic = false)
     {
         bool muteFlip = a == Reg.Mute && _regs.TryGetValue(a, out var old) && old != v;
         _regs[a] = v;
+        if (muteFlip && !automatic)
+        {
+            ManualMuteVersion++;
+            AbortCalibration?.Invoke(false);
+        }
         if (muteFlip) MuteChanged?.Invoke(v == 1);
     }
 
-    public void Set(ushort a, int v)
+    public void Set(ushort a, int v) => Write(a, v, false);
+    internal void AutomaticMute(int value) => Write(Reg.Mute, value, true);
+
+    void Write(ushort a, int v, bool automatic)
     {
         if (!Ready || _readOnly) return;
+        if (a == Reg.Mute && !automatic && Get(a) == v)
+        {
+            ManualMuteVersion++;
+            AbortCalibration?.Invoke(false);
+        }
         if (_other != null)
         {
             if (a == Reg.Mute) _other.Mute = v == 1;
             else if (a == Reg.Gain) _other.Volume = v;
             else return;
-            Store(a, v);
+            Store(a, v, automatic);
             _lastSet = Environment.TickCount64;
             Changed?.Invoke();
             return;
         }
-        Store(a, v);
+        Store(a, v, automatic);
         _lastSet = Environment.TickCount64;
         if (a != Reg.Mute) _dirty = true;
         Mic.Queue((a, v));
@@ -127,6 +156,7 @@ public sealed class Controller : IDisposable
         _connecting = true;
         try
         {
+            int connection = Connection;
             var devices = AudioDevices.List();
             var chosen = devices.FirstOrDefault(d => d.Id == Cfg.DeviceId);
             Dictionary<ushort, int>? read = null;
@@ -137,7 +167,7 @@ public sealed class Controller : IDisposable
                     Mic.Write((Reg.Host, 1)); // the vendor app sends this on connect
                     return Mic.ReadSettings();
                 });
-            if (_disposed) return;
+            if (_disposed || connection != Connection) return;
             if (read == null)
             {
                 UseWindows(chosen ?? devices.FirstOrDefault(d => d.IsDefault) ?? devices.FirstOrDefault());
@@ -168,7 +198,8 @@ public sealed class Controller : IDisposable
     /// Drops the connection; the slow tick opens it again and restores the settings.
     public void Reconnect()
     {
-        Ready = false;
+        AbortCalibration?.Invoke(true);
+        InvalidateConnection();
         _other?.Dispose();
         _other = null;
         Changed?.Invoke();
@@ -197,6 +228,7 @@ public sealed class Controller : IDisposable
     public void SelectDevice(string id)
     {
         if (_readOnly) return;
+        AbortCalibration?.Invoke(true);
         Cfg.DeviceId = id;
         Save();
         if (_effectRunning) RestoreLight();
@@ -308,6 +340,7 @@ public sealed class Controller : IDisposable
     {
         var imported = AppConfig.LoadFrom(path);
         Cfg.SaveTo(System.IO.Path.Combine(AppConfig.Folder, "config.before-import.json"));
+        imported.PttDevice = Cfg.PttDevice;
         imported.PttRestore = Cfg.PttRestore; // belongs to this computer's mic right now, not to the file
         Cfg = imported;
         _lastRuleProfile = "";
@@ -558,9 +591,10 @@ public sealed class Controller : IDisposable
         {
             // The knob and the mute button change these on the mic itself.
             ushort[] watch = { Reg.Mute, Reg.Gain, Reg.Phones, Reg.Monitor, Reg.Light };
+            int connection = Connection;
             long started = Environment.TickCount64;
             var values = await Task.Run(() => watch.Select(Mic.Read).ToArray());
-            if (_disposed || _lastSet >= started - 700 || !Mic.Idle) return;
+            if (_disposed || connection != Connection || _lastSet >= started - 700 || !Mic.Idle) return;
             bool changed = false;
             for (int i = 0; i < watch.Length; i++)
                 if (values[i] is int v && Get(watch[i], -1) != v)
@@ -603,6 +637,7 @@ public sealed class Controller : IDisposable
 
     public void Dispose()
     {
+        AbortCalibration?.Invoke(true);
         Recorder.Stop();
         if (_effectRunning) RestoreLight();
         _lastSet = 0;
